@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10251d">
+<title>Golf Swing Cam</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1511;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:20px}
+main{max-width:700px;margin:auto}
+h1{font-size:26px}p{color:#b5c5b9}
+video{width:100%;background:#000;border-radius:18px;aspect-ratio:4/3;object-fit:contain}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}
+button,select{padding:15px;border:0;border-radius:12px;background:#244333;color:white;font-size:16px;font-weight:600}
+.primary{background:#9bd36b;color:#10251d}
+button:disabled{opacity:.4}
+label{display:block;margin:15px 0 6px;color:#b5c5b9}
+#status{margin:12px 0;color:#9bd36b}
+</style>
+</head>
+<body>
+<main>
+<h1>⛳ Golf Swing Cam</h1>
+<p>Record · Review · Improve</p>
+<video id="video" playsinline autoplay muted></video>
+<div id="status">Camera stopped</div>
+<div class="controls">
+<button class="primary" id="camera">Start camera</button>
+<button id="flip">Flip camera</button>
+<button id="record" disabled>● Record swing</button>
+<button id="stop" disabled>Stop recording</button>
+</div>
+<label for="count">Countdown</label>
+<select id="count"><option value="0">Off</option><option value="3" selected>3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+<label for="speed">Playback speed</label>
+<select id="speed"><option value="1">Normal</option><option value=".5" selected>Half speed</option><option value=".25">Quarter speed</option></select>
+<div class="controls">
+<button id="play" disabled>Play clip</button>
+<button id="slow" disabled>Slow motion</button>
+<button id="save" disabled>Save video</button>
+<button id="again" disabled>Record again</button>
+</div>
+<p id="message">Allow camera access when prompted. Use Safari for best compatibility.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const video=el('video'),status=el('status'),message=el('message');
+let stream=null,recorder=null,chunks=[],url=null,facing='environment',recording=false;
+function say(t){message.textContent=t}
+async function startCamera(){
+try{
+if(stream)stream.getTracks().forEach(t=>t.stop());
+stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+video.srcObject=stream;video.muted=true;await video.play();
+el('record').disabled=false;status.textContent='Camera ready';say('Camera started.');
+}catch(e){say('Camera unavailable. Allow camera access and use the secure website address.')}
+}
+function stopRecording(){if(recorder&&recording)recorder.stop()}
+async function startRecording(){
+if(!stream||recording)return;
+let n=Number(el('count').value);
+while(n>0){say('Recording in '+n+'…');await new Promise(r=>setTimeout(r,1000));n--;if(!stream)return}
+try{
+chunks=[];
+let mime=['video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+recorder=new MediaRecorder(stream,mime?{mimeType:mime}:{});
+recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+recorder.onstop=()=>{
+if(url)URL.revokeObjectURL(url);
+url=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
+video.srcObject=null;video.src=url;video.controls=true;video.muted=false;
+['play','slow','save','again'].forEach(id=>el(id).disabled=false);
+el('record').disabled=false;el('stop').disabled=true;recording=false;
+status.textContent='Recording saved';say('Swing recorded. Review or save your clip.');
+};
+recorder.start();recording=true;el('record').disabled=true;el('stop').disabled=false;
+status.textContent='Recording swing';say('Recording now.');
+}catch(e){say('Recording is not supported in this browser.')}
+}
+el('camera').onclick=startCamera;
+el('flip').onclick=()=>{facing=facing==='environment'?'user':'environment';if(stream)startCamera()};
+el('record').onclick=startRecording;el('stop').onclick=stopRecording;
+el('play').onclick=()=>{video.playbackRate=1;video.play()};
+el('slow').onclick=()=>{video.playbackRate=Number(el('speed').value);video.play()};
+el('save').onclick=()=>{if(!url)return;let a=document.createElement('a');a.href=url;a.download='golf-swing.webm';a.click()};
+el('again').onclick=()=>{video.pause();video.removeAttribute('src');video.srcObject=stream;video.controls=false;video.muted=true;video.play();['play','slow','save','again'].forEach(id=>el(id).disabled=true)};
+</script>
+</body>
+</html>
